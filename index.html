@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personalized Feed Sandbox</title>
+    <style>
+        /* CSS resets and dark mode theme */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #121212; color: #ffffff; overflow: hidden; }
+
+        /* Auth Screen */
+        #auth-screen { display: flex; justify-content: center; align-items: center; height: 100vh; flex-direction: column; }
+        .auth-box { background: #1e1e1e; padding: 40px; border-radius: 8px; width: 300px; text-align: center; border: 1px solid #333; }
+        .auth-box input { width: 100%; padding: 10px; margin: 10px 0; background: #2d2d2d; border: 1px solid #444; color: white; border-radius: 4px; }
+        .password-container { position: relative; width: 100%; }
+        .toggle-password { position: absolute; right: 10px; top: 18px; cursor: pointer; color: #aaa; font-size: 1.2em; }
+        .toggle-password:hover { color: #fff; }
+        .auth-box button { width: 100%; padding: 10px; background: #333; color: white; border: 2px solid #555; border-radius: 4px; cursor: pointer; font-family: 'Times New Roman', serif; font-size: 1.05em; transition: all 0.3s ease; }
+        .auth-box button:hover { background: #444; border-color: #666; }
+        .toggle-auth { margin-top: 15px; font-size: 0.8em; color: #aaa; cursor: pointer; text-decoration: underline; }
+
+        /* Main App Layout */
+        #app-screen { display: none; height: 100vh; flex-direction: column; }
+        #header { display: flex; justify-content: space-between; align-items: center; padding: 15px 30px; border-bottom: 1px solid #333; background: #1e1e1e; }
+        .menu-btn { cursor: pointer; font-size: 1.5em; }
+
+        #main-content { display: flex; flex: 1; overflow: hidden; }
+        
+        /* Left Sidebar (Credits) */
+        #left-sidebar { width: 250px; border-right: 1px solid #333; padding: 20px; background: #181818; }
+        .credit-box { border: 1px solid #444; padding: 15px; border-radius: 8px; text-align: center; margin-bottom: 15px;}
+        .metrics-box { 
+            border: 1px solid #444; 
+            padding: 15px; 
+            border-radius: 8px; 
+            background: #1e1e1e;
+        }
+        .metrics-box h4 { margin-bottom: 10px; color: #007bff; font-size: 1em; }
+        .metrics-box p { font-size: 0.9em; color: #aaa; margin-bottom: 5px; }
+        .metrics-box span { color: #fff; font-weight: bold; }
+
+        /* Center Feed (Scroll Snapping Magic) */
+        #feed-container { 
+            flex: 1; 
+            overflow-y: scroll; 
+            scroll-snap-type: y mandatory; /* Forces lock onto articles */
+            padding: 0 20px;
+            scroll-behavior: smooth;
+        }
+
+        .article-card {
+            height: 65vh; /* Slightly smaller for peek effect */
+            scroll-snap-align: center; /* Snaps to center */
+            margin: 7.5vh auto;
+            max-width: 600px;
+            background: #1e1e1e;
+            border: 1px solid #333;
+            border-radius: 12px;
+            padding: 30px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            opacity: 0.25; /* Blurred out by default */
+            filter: blur(2px);
+            transition: opacity 0.4s ease, filter 0.4s ease;
+        }
+        .article-card.active { opacity: 1; filter: blur(0px); } /* Fully visible when in focus */
+        .article-tag { color: #007bff; font-size: 0.9em; margin-bottom: 10px; text-transform: uppercase;}
+        .article-title { font-size: 2em; margin-bottom: 15px; }
+        .article-abstract { color: #aaa; line-height: 1.6; margin-bottom: 30px; }
+        
+        .interaction-bar { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #333; padding-top: 15px;}
+        .btn-read { padding: 12px 24px; background: #222; border: 2px solid #555; color: white; border-radius: 4px; cursor: pointer; font-family: 'Times New Roman', serif; font-size: 1.1em; font-weight: normal; transition: all 0.3s ease; }
+        .btn-read:hover { background: #333; border-color: #666; box-shadow: 0 0 8px rgba(255,255,255,0.1); }
+        .btn-like { background: none; border: none; color: #ff4757; font-size: 2em; cursor: pointer; transition: transform 0.2s ease; }
+        .btn-like:hover { transform: scale(1.2); }
+
+        /* Right Sidebar Menu */
+        #right-menu { width: 200px; border-left: 1px solid #333; background: #1e1e1e; padding: 20px; display: none; }
+        .menu-item { padding: 15px 0; border-bottom: 1px solid #333; cursor: pointer; color: #aaa; }
+        .menu-item:hover { color: white; }
+
+    </style>
+</head>
+<body>
+
+    <div id="auth-screen">
+        <div class="auth-box">
+            <h2>Log In</h2>
+            <br>
+            <input type="text" id="username" placeholder="Username">
+            <div class="password-container">
+                <input type="password" id="password" placeholder="Password">
+                <span class="toggle-password" onclick="togglePasswordVisibility()">👁️</span>
+            </div>
+            
+            <div id="signup-fields" style="display: none;">
+                <input type="number" id="age" placeholder="Age">
+                <input type="text" id="gender" placeholder="Gender (male/female/other)">
+            </div>
+
+            <button id="auth-btn" onclick="handleAuth()">Login</button>
+            <p class="toggle-auth" onclick="toggleAuthMode()" id="toggle-text">Don't have an account? Sign up</p>
+        </div>
+    </div>
+
+    <div id="app-screen">
+        <div id="header">
+            <h2 id="greeting">Hi, {{currentUser}}...</h2>
+            <!-- add 'z8keelogo.png here' -->
+            <img src="z8keelogo.png" alt="Logo" style="height: 40px; border-radius: 4px;">
+            <div class="menu-btn" onclick="toggleRightMenu()">☰</div>
+        </div>
+
+        <div id="main-content">
+            <div id="left-sidebar">
+                <div class="credit-box">
+                    <h4>Developed by</h4>
+                    <p style="color:#aaa; font-size: 0.9em; margin-top: 5px;">Ezekiel Kwaw</p>
+                    <p style="color:#555; font-size: 0.8em;">ML Ranking Engine</p>
+                </div>
+                <div class="metrics-box">
+                    <h4>Live Session Metrics</h4>
+                    <p>Engagements: <span class="metric-engagements-val">0</span></p>
+                    <p>Total Dwell: <span id="metric-dwell">0.0</span>s</p>
+                </div>
+            </div>
+
+            <div id="feed-container">
+                </div>
+
+            <div id="right-menu">
+                <div style="margin-bottom: 20px; padding: 15px; background: #222; border-radius: 8px; font-size: 0.9em;">
+                    <h4 style="margin-bottom: 10px; color: #007bff;">Metrics</h4>
+                    <p>Feed Load Time: <span id="metric-latency">-</span> ms</p>
+                    <p>Engagement Rate: <span id="metric-engagement">-</span>%</p>
+                    <p>Articles Shown: <span id="metric-shown">0</span></p>
+                    <p>Engagements: <span class="metric-engagements-val">0</span></p>
+                </div>
+                <div class="menu-item">Settings</div>
+                <div class="menu-item" onclick="logout()">Sign Out</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = "http://localhost:8000"; // Assuming FastAPI is running locally
+        let isLoginMode = true;
+        let currentUser = null;
+        
+        // --- Dwell Time Tracking Variables ---
+        let currentQid = Date.now(); // Generate a unique session ID
+        let activeArticleId = null;
+        let dwellStartTime = 0;
+        
+        let feedObserver = null; // Store observer globally to prevent duplicates
+        // --- Metrics Tracking ---
+        let feedLoadTime = 0;
+        let totalArticlesShown = 0;
+        let totalEngagements = 0;
+        let totalDwellTime = 0;  // Track total dwell time
+        let articlesInFeed = [];  // Track articles currently in feed
+
+        // --- Auto-login on page load ---
+        window.addEventListener('load', () => {
+            const savedUser = localStorage.getItem('currentUser');
+            if (savedUser) {
+                currentUser = savedUser;
+                document.getElementById('auth-screen').style.display = 'none';
+                document.getElementById('app-screen').style.display = 'flex';
+                document.getElementById('greeting').innerText = `Hi, ${savedUser}...`;
+                loadFeed();
+            }
+        });
+
+        // --- UI Logic ---
+        function toggleAuthMode() {
+            isLoginMode = !isLoginMode;
+            document.getElementById('signup-fields').style.display = isLoginMode ? 'none' : 'block';
+            document.getElementById('auth-btn').innerText = isLoginMode ? 'Login' : 'Sign Up';
+            document.getElementById('toggle-text').innerText = isLoginMode ? "Don't have an account? Sign up" : "Already have an account? Login";
+        }
+
+        function toggleRightMenu() {
+            const menu = document.getElementById('right-menu');
+            menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem('currentUser'); // Clear saved session
+            document.getElementById('app-screen').style.display = 'none';
+            document.getElementById('auth-screen').style.display = 'flex';
+            document.getElementById('feed-container').innerHTML = ''; // Clear feed
+            document.getElementById('right-menu').style.display = 'none';
+        }
+
+        function togglePasswordVisibility() {
+            const passwordInput = document.getElementById('password');
+            const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+            passwordInput.setAttribute('type', type);
+        }
+
+        // --- Backend API Calls ---
+        async function handleAuth() {
+            const user = document.getElementById('username').value;
+            const pass = document.getElementById('password').value;
+            
+            try {
+                let url, urlParams;
+                if (isLoginMode) {
+                    url = `${API_BASE}/login?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}`;
+                    urlParams = { method: 'POST' };
+                } else {
+                    const age = document.getElementById('age').value;
+                    const gender = document.getElementById('gender').value;
+                    if (!age || !gender) {
+                        alert("Please fill in all fields");
+                        return;
+                    }
+                    url = `${API_BASE}/register?username=${encodeURIComponent(user)}&password=${encodeURIComponent(pass)}&age=${parseInt(age)}&gender=${encodeURIComponent(gender)}`;
+                    urlParams = { method: 'POST' };
+                }
+
+                const response = await fetch(url, urlParams);
+                const data = await response.json();
+
+                if (data.error) {
+                    alert(`Error: ${data.error}`);
+                    console.error("Auth error:", data.error);
+                } else {
+                    currentUser = user;
+                    localStorage.setItem('currentUser', user); // Save to localStorage
+                    document.getElementById('auth-screen').style.display = 'none';
+                    document.getElementById('app-screen').style.display = 'flex';
+                    document.getElementById('greeting').innerText = `Hi, ${user}...`;
+                    loadFeed();
+                }
+            } catch (err) {
+                alert("Could not connect to backend. Is FastAPI running?");
+                console.error("Connection error:", err);
+            }
+        }
+
+        async function loadFeed(append = false) {
+            const startTime = performance.now();
+            currentQid = Date.now(); // New query ID for this feed batch
+            try {
+                const response = await fetch(`${API_BASE}/feed?userid=${currentUser}`);
+                const endTime = performance.now();
+                feedLoadTime = Math.round(endTime - startTime);
+                
+                const data = await response.json();
+                renderArticles(data.feed, append);
+            } catch (err) {
+                console.error("Failed to load feed", err);
+            }
+        }
+
+        // --- The Core Tracking Engine ---
+        function renderArticles(articles, append = false) {
+            const container = document.getElementById('feed-container');
+            if (!append) {
+                container.innerHTML = ''; // Clear old
+                articlesInFeed = [];
+            } else {
+                // Remove the old load more button container specifically
+                const oldLoadMore = document.getElementById('load-more-container');
+                if (oldLoadMore) oldLoadMore.remove();
+            }
+
+            articles.forEach(article => {
+                const card = document.createElement('div');
+                card.className = 'article-card';
+                card.id = `card-${article.articleid}`;
+                card.dataset.url = article.url; // Store URL in data attribute
+                card.innerHTML = `
+                    <div class="article-tag">${article.category} | ${article.subcategory}</div>
+                    <h3 class="article-title">${article.title}</h3>
+                    <p class="article-abstract">${article.abstract}</p>
+                    <div class="interaction-bar">
+                        <button class="btn-read" onclick="logInteraction('${article.articleid}', true, false, 0, this)">Read More</button>
+                        <button class="btn-like" onclick="logInteraction('${article.articleid}', false, true, 0, this)">♡ Like</button>
+                    </div>
+                `;
+                container.appendChild(card);
+                articlesInFeed.push(article.articleid);
+                totalArticlesShown++;
+            });
+            
+            // Add "Load More" button at the end
+            const loadMoreBtn = document.createElement('div');
+            loadMoreBtn.id = 'load-more-container';
+            loadMoreBtn.style.cssText = 'text-align: center; padding: 40px 20px; margin: 20px auto;';
+            loadMoreBtn.innerHTML = `
+                <button style="padding: 12px 30px; background: #007bff; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 1em; font-family: 'Times New Roman', serif;" onclick="loadFeed(true)">📰 Load More Articles</button>
+            `;
+            container.appendChild(loadMoreBtn);
+            
+            // Update metrics display
+            updateMetrics();
+
+            setupIntersectionObserver();
+        }
+        
+        function updateMetrics() {
+            const engagementRate = totalArticlesShown > 0 ? Math.round((totalEngagements / totalArticlesShown) * 100) : 0;
+            
+            // Update right menu metrics
+            document.getElementById('metric-latency').innerText = feedLoadTime;
+            document.getElementById('metric-engagement').innerText = engagementRate;
+            document.getElementById('metric-shown').innerText = totalArticlesShown;
+            
+            // Update all engagement spans using class
+            const engagementElements = document.querySelectorAll('.metric-engagements-val');
+            engagementElements.forEach(el => el.innerText = totalEngagements);
+            
+            // Update left sidebar dwell time
+            const dwellElement = document.getElementById('metric-dwell');
+            if (dwellElement) {
+                dwellElement.innerText = totalDwellTime.toFixed(1);
+            }
+        }
+
+        // This function watches the screen to see which article is currently visible
+        function setupIntersectionObserver() {
+            // Disconnect old observer if it exists to prevent duplicate tracking
+            if (feedObserver) feedObserver.disconnect();
+
+            const options = { root: document.getElementById('feed-container'), threshold: 0.6 }; // 60% of card must be visible
+
+            feedObserver = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    const card = entry.target;
+                    const articleId = card.id.replace('card-', '');
+
+                    if (entry.isIntersecting) {
+                        // Card has SNAPPED into focus
+                        card.classList.add('active');
+                        
+                        // If we were looking at a different card before, log its dwell time!
+                        if (activeArticleId && activeArticleId !== articleId) {
+                            logDwellTime();
+                        }
+
+                        // Start timer for the new card
+                        activeArticleId = articleId;
+                        dwellStartTime = performance.now();
+
+                    } else {
+                        // Card has moved OFF screen
+                        card.classList.remove('active');
+                        // If the card leaving was the active one, log it immediately
+                        if (activeArticleId === articleId) {
+                            logDwellTime();
+                        }
+                    }
+                });
+            }, options);
+
+            document.querySelectorAll('.article-card').forEach(card => feedObserver.observe(card));
+        }
+
+        function logDwellTime() {
+            if (!activeArticleId || dwellStartTime === 0) return;
+            const endTime = performance.now();
+            const dwellSeconds = (endTime - dwellStartTime) / 1000;
+
+            // Only log if they looked at it for more than 4.5 seconds (filters out rapid scrolling)
+            if (dwellSeconds > 4.5) {
+                logInteraction(activeArticleId, false, false, dwellSeconds);
+            }
+            // Reset state after logging
+            activeArticleId = null;
+            dwellStartTime = 0;
+        }
+
+        // Sends the exact JSON payload your FastAPI endpoint expects
+        async function logInteraction(articleId, clickedRead, clickedLike, dwellTime = 0, buttonElement = null) {
+            const payload = {
+                userid: currentUser,
+                qid: currentQid,
+                articleid: articleId,
+                interaction_type: clickedLike ? "like" : (clickedRead ? "click" : "dwell"),
+                dwell_time_seconds: parseFloat(dwellTime.toFixed(2)),
+                clicked_like: clickedLike,
+                clicked_read_more: clickedRead,
+                timestamp: new Date().toISOString()
+            };
+
+            try {
+                const response = await fetch(`${API_BASE}/log-event`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (result.error) {
+                    console.error("Server error:", result.error);
+                } else {
+                    console.log("Logged:", payload);
+                    
+                    // Handle UI updates based on interaction type
+                    if (clickedLike && buttonElement) {
+                        buttonElement.innerText = "❤️ Liked";
+                        buttonElement.disabled = true;
+                        totalEngagements++;
+                    } else if (clickedRead && buttonElement) {
+                        const card = buttonElement.closest('.article-card');
+                        const url = card.dataset.url;
+                        alert(`Article URL: ${url}\n\nThis article is expired.`);
+                        totalEngagements++;
+                    } else if (dwellTime > 0) {
+                        // Dwell time engagement
+                        totalDwellTime += dwellTime;
+                        totalEngagements++;
+                    }
+                    updateMetrics();
+                }
+            } catch (err) {
+                console.error("Logging failed", err);
+            }
+        }
+    </script>
+</body>
+</html>
