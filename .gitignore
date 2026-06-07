@@ -1,7 +1,5 @@
 MINDlarge_train/
 important/
 *.tsv
-*.db
-*.pkl
 .env
 __pycache__/
