@@ -80,7 +80,7 @@ async def register(username: str = None, age: int = None, gender: str = None, pa
 async def feed(userid: str):
     try:
         # Get user's history once to use for all filtering paths
-        data.c.execute("SELECT articleid FROM interactions WHERE userid = ?", (userid,))
+        data.c.execute("SELECT articleid FROM interactions WHERE userid = %s", (userid,))
         seen_articles = set(row[0] for row in data.c.fetchall())
 
         # Step 1: Get 50 candidate articles from FAISS based on user embedding
@@ -137,7 +137,7 @@ async def feed(userid: str):
         # Step 4: Fetch article details and return
         news_list = []
         for article_id in top_articles:
-            data.c.execute("SELECT * FROM articles WHERE articleid = ?", (article_id,))
+            data.c.execute("SELECT * FROM articles WHERE articleid = %s", (article_id,))
             row = data.c.fetchone()
             if row:
                 news_list.append({key: row[value] for key, value in attributes.items()})
@@ -170,7 +170,7 @@ class LogEvent(BaseModel):
 @app.post("/log-event")
 async def log_event(log_event: LogEvent):
     try:
-        data.c.execute("INSERT INTO interactions VALUES (?, ?, ?, ?, ?, ?, ?, ?)", 
+        data.c.execute("INSERT INTO interactions VALUES (%s, %s, %s, %s, %s, %s, %s, %s)", 
                        (log_event.userid, log_event.qid, log_event.articleid, log_event.interaction_type, log_event.dwell_time_seconds, log_event.clicked_like, log_event.clicked_read_more, log_event.timestamp))
         data.conn.commit()
         return {"message": "Event logged successfully"}

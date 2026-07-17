@@ -1,6 +1,7 @@
-import csv, sqlite3, os
+import csv, os
 from datetime import datetime
 from dotenv import load_dotenv
+import psycopg2
 
 attributes = {'articleid': 0, 'category': 1, 'subcategory': 2, 'title': 3, 'abstract': 4, 'url': 5}
 #just test {'finance', 'travel', 'weather', 'autos', 'music', 'entertainment', 'news', 'foodanddrink', 'lifestyle', 'tv', 'movies', 'sports', 'video', 'health'}
@@ -8,8 +9,13 @@ load_dotenv()
 
 class Database:
     def __init__(self):
-        self.conn = sqlite3.connect('important/feed_system.db')
+        conn_str = os.getenv('DATABASE_URL')
+        if not conn_str:
+            raise RuntimeError('DATABASE_URL environment variable is required')
+
+        self.conn = psycopg2.connect(conn_str)
         self.c = self.conn.cursor()
+        self.create_db()
 
     # retrieve news from news.tsv, only retrieve the first 6 categories (articleid, category, subcategory, title, abstract, url) and return a list of news articles with these attributes. Each news article should be represented as a list of the 6 attributes.
     def retrieve_news(self, amount):
@@ -39,9 +45,6 @@ class Database:
 
     #create a database
     def create_db(self):
-        self.conn = sqlite3.connect('important/feed_system.db')
-
-        self.c = self.conn.cursor()
         self.c.execute('''CREATE TABLE IF NOT EXISTS articles
                         (articleid TEXT PRIMARY KEY, category TEXT, subcategory TEXT, title TEXT, abstract TEXT, url TEXT)''')
         self.c.execute('''CREATE TABLE IF NOT EXISTS users
@@ -51,12 +54,12 @@ class Database:
         
         self.conn.commit()
 
-    # extract the first 500-1000 news articles from news.tsv into a sqlite database
+    # extract the first 500-1000 news articles from news.tsv into a postgres database
     def extract_to_db(self, amount):
         news_list = self.retrieve_news(amount)
 
         for news in news_list:
-            self.c.execute("INSERT INTO articles VALUES (?, ?, ?, ?, ?, ?)", news)
+            self.c.execute("INSERT INTO articles VALUES (%s, %s, %s, %s, %s, %s)", news)
 
         self.conn.commit()
 
@@ -67,11 +70,11 @@ class Database:
         passhash = self.encrypt_password(password)
         if timecreated is None:
             timecreated = datetime.now().isoformat()
-        self.c.execute("INSERT INTO users VALUES (?, ?, ?, ?, ?)", (userid, age, gender, passhash, timecreated))
+        self.c.execute("INSERT INTO users VALUES (%s, %s, %s, %s, %s)", (userid, age, gender, passhash, timecreated))
         self.conn.commit()
 
     def get_user(self, username):
-        self.c.execute("SELECT * FROM users WHERE userid=?", (username,))
+        self.c.execute("SELECT * FROM users WHERE userid = %s", (username,))
         return self.c.fetchone()
 
     def check_password(self, user, password):
@@ -95,12 +98,13 @@ class Database:
         return encrypted_text
     
 
-if not os.path.exists('feed_system.db'):
+if __name__ == '__main__':
     data = Database()
-    data.create_db()
-    data.extract_to_db(1000)
-    print("done")
+    data.c.execute("SELECT COUNT(*) FROM articles")
+    article_count = data.c.fetchone()[0]
+    if article_count == 0:
+        data.extract_to_db(1000)
+        print("done")
+    else:
+        print("Database already contains articles")
     data.close_db()
-
-else:
-    print("Database already exists")

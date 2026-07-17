@@ -1,6 +1,5 @@
 import faiss
 import numpy as np
-import sqlite3
 import os
 import pickle
 from database import Database
@@ -12,10 +11,6 @@ from collections import defaultdict
 
 class RecommendationEngine:
     def __init__(self, embedding_path=None):
-        """
-        Initialize the recommendation engine.
-        Load entity embeddings and create article embeddings from text.
-        """
         self.db = Database()
         self.embedding_dict = {}
         self.embedding_dim = 100  # Match the entity embedding dimension
@@ -31,7 +26,7 @@ class RecommendationEngine:
         self._build_faiss_index()
     
     def _load_entity_embeddings(self, path):
-        """Load entity embeddings from .vec file"""
+        #load entity embedding from path
         print(f"Loading entity embeddings from {path}...")
         try:
             with open(path, 'r', encoding='utf-8') as f:
@@ -42,7 +37,7 @@ class RecommendationEngine:
                         embedding = np.array([float(x) for x in parts[1:]], dtype=np.float32)
                         self.embedding_dict[entity_id] = embedding
                         
-                        if i % 50000 == 0:
+                        if i % 5000 == 0 and i != 0:
                             print(f"  Loaded {i} embeddings...")
         except FileNotFoundError:
             print(f"ERROR: Embedding file not found at {path}")
@@ -113,7 +108,7 @@ class RecommendationEngine:
         # Get all articles the user interacted with
         self.db.c.execute("""
             SELECT DISTINCT articleid FROM interactions 
-            WHERE userid = ?
+            WHERE userid = %s
         """, (userid,))
         
         interactions = self.db.c.fetchall()
